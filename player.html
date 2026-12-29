@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IELTS Listening Audio Player</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #0f172a;
+  }
+  .wrap {
+    padding: 6px;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+  }
+  .card {
+    width: 100%;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px 16px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    user-select: none;
+  }
+  .card.locked {
+    background: #fef2f2;
+    border-color: #fca5a5;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .title-block {
+    min-width: 0;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #475569;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e3a5f;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card.locked .title {
+    color: #991b1b;
+  }
+  .badge {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #075985;
+    border: 1px solid #bae6fd;
+  }
+  .badge.warn {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #fde68a;
+  }
+  .badge.locked {
+    background: #fee2e2;
+    color: #991b1b;
+    border-color: #fca5a5;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .play-btn {
+    flex-shrink: 0;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    background: #1e3a5f;
+    color: #ffffff;
+    transition: background 0.15s ease;
+    min-width: 196px;
+  }
+  .play-btn:hover:not(:disabled) {
+    background: #162d4b;
+  }
+  .play-btn.active {
+    background: #0f766e;
+  }
+  .play-btn.active:hover:not(:disabled) {
+    background: #0d5f59;
+  }
+  .play-btn:disabled {
+    background: #dc2626;
+    color: #ffffff;
+    opacity: 0.9;
+    cursor: not-allowed;
+  }
+  .time-text {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+    min-width: 82px;
+    text-align: center;
+  }
+  .vol-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .vol-label {
+    font-size: 11px;
+    color: #475569;
+    font-weight: 600;
+  }
+  .vol-slider {
+    width: 78px;
+    accent-color: #1e3a5f;
+    cursor: pointer;
+  }
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    background: #1e3a5f;
+    transition: width 0.2s linear;
+  }
+  .card.locked .progress-fill {
+    background: #dc2626;
+  }
+  .footer {
+    margin-top: 7px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: #64748b;
+  }
+  .status-msg {
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card.locked .status-msg {
+    color: #991b1b;
+  }
+  @media (max-width: 520px) {
+    .controls {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .play-btn {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .vol-group {
+      margin-left: 0;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="playerCard">
+    <div class="top">
+      <div class="title-block">
+        <div class="eyebrow" id="partEyebrow">Questions 1–10 &bull; Locked Exam Audio</div>
+        <div class="title" id="partTitle">Part 1: The Duke of Edinburgh's Award</div>
+      </div>
+      <div class="badge" id="playsBadge">3 / 3 left</div>
+    </div>
+    <div class="controls">
+      <button type="button" class="play-btn" id="playBtn">Start Listen #1 (3 left)</button>
+      <div class="time-text" id="timeText">00:00 / 00:00</div>
+      <div class="vol-group">
+        <span class="vol-label">Vol</span>
+        <input type="range" class="vol-slider" id="volSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+      </div>
+    </div>
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="footer">
+      <span class="status-msg" id="statusMsg">Pause/Resume allowed during current listen. No rewind or seeking.</span>
+      <span id="listenIndicator">Idle</span>
+    </div>
+    <audio id="audioEl" preload="metadata"></audio>
+  </div>
+</div>
+<script>
+(function () {
+  var MAX_PLAYS = 3;
+  var CHANNEL_NAME = "ielts_lt_2026_v1";
+  var PARTS = {
+    "1": { file: "audio/part1.mp3", title: "Part 1: The Duke of Edinburgh's Award", range: "Questions 1–10" },
+    "2": { file: "audio/part2.mp3", title: "Part 2: The Eden Project", range: "Questions 11–20" },
+    "3": { file: "audio/part3.mp3", title: "Part 3: Urban Heat Islands", range: "Questions 21–30" },
+    "4": { file: "audio/part4.mp3", title: "Part 4: Marine Bioluminescence", range: "Questions 31–40" }
+  };
+
+  var params = new URLSearchParams(window.location.search);
+  var rawPart = params.get("part") || "1";
+  var partId = Object.prototype.hasOwnProperty.call(PARTS, rawPart) ? rawPart : "1";
+  var partInfo = PARTS[partId];
+  var storageKey = "ielts_lt_2026_v1_part_" + partId + "_plays";
+
+  var card = document.getElementById("playerCard");
+  var eyebrow = document.getElementById("partEyebrow");
+  var titleEl = document.getElementById("partTitle");
+  var badge = document.getElementById("playsBadge");
+  var playBtn = document.getElementById("playBtn");
+  var timeText = document.getElementById("timeText");
+  var volSlider = document.getElementById("volSlider");
+  var progressFill = document.getElementById("progressFill");
+  var statusMsg = document.getElementById("statusMsg");
+  var listenIndicator = document.getElementById("listenIndicator");
+  var audio = document.getElementById("audioEl");
+
+  eyebrow.textContent = partInfo.range + " • Max 3 Listens";
+  titleEl.textContent = partInfo.title;
+  audio.src = partInfo.file;
+  audio.volume = Number(volSlider.value);
+
+  var memPlays = 0;
+  var inProgress = false;
+  var lastSafeTime = 0;
+  var programmaticReset = false;
+  var channel = null;
+
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel(CHANNEL_NAME);
+    }
+  } catch (e) {
+    channel = null;
+  }
+
+  function readPlaysUsed() {
+    try {
+      var val = window.localStorage.getItem(storageKey);
+      var parsed = parseInt(val, 10);
+      if (!isNaN(parsed) && parsed >= 0) {
+        memPlays = Math.max(memPlays, parsed);
+      }
+    } catch (e) {
+    }
+    return Math.min(memPlays, MAX_PLAYS);
+  }
+
+  function writePlaysUsed(count) {
+    var safeCount = Math.max(0, Math.min(count, MAX_PLAYS));
+    memPlays = safeCount;
+    try {
+      window.localStorage.setItem(storageKey, String(safeCount));
+    } catch (e) {
+    }
+    if (channel) {
+      try {
+        channel.postMessage({ type: "plays", part: partId, used: safeCount });
+      } catch (e) {
+      }
+    }
+  }
+
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) {
+      return "00:00";
+    }
+    var total = Math.floor(sec);
+    var m = Math.floor(total / 60);
+    var s = total % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function updateTimeUI() {
+    var cur = isFinite(audio.currentTime) ? audio.currentTime : 0;
+    var dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    timeText.textContent = formatTime(cur) + " / " + formatTime(dur);
+    var pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+    progressFill.style.width = pct.toFixed(2) + "%";
+  }
+
+  function updateUI() {
+    var used = readPlaysUsed();
+    var remaining = Math.max(0, MAX_PLAYS - used);
+    badge.classList.remove("warn", "locked");
+    playBtn.classList.remove("active");
+    card.classList.remove("locked");
+
+    if (inProgress) {
+      badge.textContent = "Listen #" + used + " of " + MAX_PLAYS;
+      if (remaining === 0) {
+        badge.classList.add("warn");
+      }
+      playBtn.disabled = false;
+      if (audio.paused) {
+        playBtn.textContent = "Resume Listen #" + used;
+        listenIndicator.textContent = "Paused";
+        statusMsg.textContent = "Paused inside Listen #" + used + ". Resume continues this listen.";
+      } else {
+        playBtn.textContent = "Pause Listen #" + used;
+        playBtn.classList.add("active");
+        listenIndicator.textContent = "Playing";
+        statusMsg.textContent = "Playing Listen #" + used + " of " + MAX_PLAYS + ". Seeking is disabled.";
+      }
+    } else if (used >= MAX_PLAYS) {
+      card.classList.add("locked");
+      badge.classList.add("locked");
+      badge.textContent = "0 / " + MAX_PLAYS + " left";
+      playBtn.disabled = true;
+      playBtn.textContent = "Locked — 3 / 3 Listens Used";
+      listenIndicator.textContent = "Locked";
+      statusMsg.textContent = "All 3 listens for this recording have been used.";
+    } else {
+      if (remaining === 1) {
+        badge.classList.add("warn");
+      }
+      badge.textContent = remaining + " / " + MAX_PLAYS + " left";
+      playBtn.disabled = false;
+      playBtn.textContent = "Start Listen #" + (used + 1) + " (" + remaining + " left)";
+      listenIndicator.textContent = used === 0 ? "Ready" : "Ended";
+      statusMsg.textContent = "Pause/Resume allowed during current listen. No rewind or seeking.";
+    }
+    updateTimeUI();
+  }
+
+  function broadcastPlaying() {
+    if (channel) {
+      try {
+        channel.postMessage({ type: "playing", part: partId });
+      } catch (e) {
+      }
+    }
+  }
+
+  card.addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+  });
+
+  volSlider.addEventListener("input", function () {
+    audio.volume = Number(volSlider.value);
+  });
+
+  playBtn.addEventListener("click", function () {
+    if (inProgress) {
+      if (audio.paused) {
+        broadcastPlaying();
+        audio.play().then(function () {
+          updateUI();
+        }).catch(function () {
+          statusMsg.textContent = "Could not resume audio. Click again.";
+        });
+      } else {
+        audio.pause();
+        updateUI();
+      }
+      return;
+    }
+
+    var used = readPlaysUsed();
+    if (used >= MAX_PLAYS) {
+      updateUI();
+      return;
+    }
+
+    var previousUsed = used;
+    var nextUsed = used + 1;
+    writePlaysUsed(nextUsed);
+    inProgress = true;
+    lastSafeTime = 0;
+    programmaticReset = true;
+    audio.currentTime = 0;
+    programmaticReset = false;
+    broadcastPlaying();
+    updateUI();
+
+    audio.play().then(function () {
+      updateUI();
+    }).catch(function () {
+      if (audio.readyState === 0 && audio.currentTime === 0) {
+        inProgress = false;
+        writePlaysUsed(previousUsed);
+        updateUI();
+        statusMsg.textContent = "Audio failed to start. Check your connection and try again.";
+      } else {
+        statusMsg.textContent = "Playback blocked. Click Resume to continue.";
+      }
+    });
+  });
+
+  audio.addEventListener("loadedmetadata", updateTimeUI);
+  audio.addEventListener("timeupdate", function () {
+    if (inProgress && !audio.seeking) {
+      lastSafeTime = audio.currentTime;
+    }
+    updateTimeUI();
+  });
+  audio.addEventListener("seeking", function () {
+    if (programmaticReset) {
+      return;
+    }
+    if (inProgress && Math.abs(audio.currentTime - lastSafeTime) > 1.5) {
+      programmaticReset = true;
+      audio.currentTime = lastSafeTime;
+      programmaticReset = false;
+    }
+  });
+  audio.addEventListener("play", updateUI);
+  audio.addEventListener("pause", updateUI);
+  audio.addEventListener("ended", function () {
+    inProgress = false;
+    lastSafeTime = 0;
+    programmaticReset = true;
+    audio.currentTime = 0;
+    programmaticReset = false;
+    updateUI();
+  });
+  audio.addEventListener("error", function () {
+    statusMsg.textContent = "Error loading audio track. Please refresh the page.";
+  });
+
+  window.addEventListener("storage", function (e) {
+    if (e.key === storageKey) {
+      var val = parseInt(e.newValue, 10);
+      if (!isNaN(val) && val >= 0) {
+        memPlays = Math.max(memPlays, val);
+        if (memPlays >= MAX_PLAYS && !inProgress) {
+          updateUI();
+        } else {
+          updateUI();
+        }
+      }
+    }
+  });
+
+  if (channel) {
+    channel.addEventListener("message", function (e) {
+      var msg = e.data;
+      if (!msg || typeof msg !== "object") {
+        return;
+      }
+      if (msg.type === "playing" && msg.part !== partId && inProgress && !audio.paused) {
+        audio.pause();
+        updateUI();
+      } else if (msg.type === "plays" && msg.part === partId) {
+        var val = parseInt(msg.used, 10);
+        if (!isNaN(val) && val > memPlays) {
+          memPlays = Math.min(val, MAX_PLAYS);
+          updateUI();
+        }
+      }
+    });
+  }
+
+  updateUI();
+})();
+</script>
+</body>
+</html>
