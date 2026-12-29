@@ -103,19 +103,25 @@
     background: #1e3a5f;
     color: #ffffff;
     transition: background 0.15s ease;
-    min-width: 196px;
+    min-width: 210px;
   }
   .play-btn:hover:not(:disabled) {
     background: #162d4b;
   }
-  .play-btn.active {
-    background: #0f766e;
-  }
-  .play-btn.active:hover:not(:disabled) {
-    background: #0d5f59;
-  }
   .play-btn:disabled {
     background: #dc2626;
+    color: #ffffff;
+    opacity: 0.92;
+    cursor: not-allowed;
+  }
+  .play-btn.playing:disabled {
+    background: #0f766e;
+    color: #ffffff;
+    opacity: 1;
+    cursor: default;
+  }
+  .play-btn.waiting:disabled {
+    background: #64748b;
     color: #ffffff;
     opacity: 0.9;
     cursor: not-allowed;
@@ -201,7 +207,7 @@
   <div class="card" id="playerCard">
     <div class="top">
       <div class="title-block">
-        <div class="eyebrow" id="partEyebrow">Questions 1–10 &bull; Locked Exam Audio</div>
+        <div class="eyebrow" id="partEyebrow">Questions 1–10 &bull; Max 3 Listens</div>
         <div class="title" id="partTitle">Part 1: The Duke of Edinburgh's Award</div>
       </div>
       <div class="badge" id="playsBadge">3 / 3 left</div>
@@ -218,8 +224,8 @@
       <div class="progress-fill" id="progressFill"></div>
     </div>
     <div class="footer">
-      <span class="status-msg" id="statusMsg">Pause/Resume allowed during current listen. No rewind or seeking.</span>
-      <span id="listenIndicator">Idle</span>
+      <span class="status-msg" id="statusMsg">No pause, rewind, or seeking. Each listen plays straight through.</span>
+      <span id="listenIndicator">Ready</span>
     </div>
     <audio id="audioEl" preload="metadata"></audio>
   </div>
@@ -260,6 +266,7 @@
 
   var memPlays = 0;
   var inProgress = false;
+  var otherPartBusy = false;
   var lastSafeTime = 0;
   var programmaticReset = false;
   var channel = null;
@@ -299,6 +306,15 @@
     }
   }
 
+  function broadcastBusy(isBusy) {
+    if (channel) {
+      try {
+        channel.postMessage({ type: "busy", part: partId, busy: isBusy });
+      } catch (e) {
+      }
+    }
+  }
+
   function formatTime(sec) {
     if (!isFinite(sec) || sec < 0) {
       return "00:00";
@@ -321,7 +337,7 @@
     var used = readPlaysUsed();
     var remaining = Math.max(0, MAX_PLAYS - used);
     badge.classList.remove("warn", "locked");
-    playBtn.classList.remove("active");
+    playBtn.classList.remove("playing", "waiting");
     card.classList.remove("locked");
 
     if (inProgress) {
@@ -329,17 +345,11 @@
       if (remaining === 0) {
         badge.classList.add("warn");
       }
-      playBtn.disabled = false;
-      if (audio.paused) {
-        playBtn.textContent = "Resume Listen #" + used;
-        listenIndicator.textContent = "Paused";
-        statusMsg.textContent = "Paused inside Listen #" + used + ". Resume continues this listen.";
-      } else {
-        playBtn.textContent = "Pause Listen #" + used;
-        playBtn.classList.add("active");
-        listenIndicator.textContent = "Playing";
-        statusMsg.textContent = "Playing Listen #" + used + " of " + MAX_PLAYS + ". Seeking is disabled.";
-      }
+      playBtn.disabled = true;
+      playBtn.classList.add("playing");
+      playBtn.textContent = "Playing Listen #" + used + " of " + MAX_PLAYS + "...";
+      listenIndicator.textContent = "Playing";
+      statusMsg.textContent = "Playing Listen #" + used + " of " + MAX_PLAYS + ". No pause, rewind, or seeking.";
     } else if (used >= MAX_PLAYS) {
       card.classList.add("locked");
       badge.classList.add("locked");
@@ -348,6 +358,16 @@
       playBtn.textContent = "Locked — 3 / 3 Listens Used";
       listenIndicator.textContent = "Locked";
       statusMsg.textContent = "All 3 listens for this recording have been used.";
+    } else if (otherPartBusy) {
+      if (remaining === 1) {
+        badge.classList.add("warn");
+      }
+      badge.textContent = remaining + " / " + MAX_PLAYS + " left";
+      playBtn.disabled = true;
+      playBtn.classList.add("waiting");
+      playBtn.textContent = "Another part is playing...";
+      listenIndicator.textContent = "Waiting";
+      statusMsg.textContent = "Wait for the active audio recording to finish before starting this part.";
     } else {
       if (remaining === 1) {
         badge.classList.add("warn");
@@ -356,18 +376,9 @@
       playBtn.disabled = false;
       playBtn.textContent = "Start Listen #" + (used + 1) + " (" + remaining + " left)";
       listenIndicator.textContent = used === 0 ? "Ready" : "Ended";
-      statusMsg.textContent = "Pause/Resume allowed during current listen. No rewind or seeking.";
+      statusMsg.textContent = "No pause, rewind, or seeking. Each listen plays straight through.";
     }
     updateTimeUI();
-  }
-
-  function broadcastPlaying() {
-    if (channel) {
-      try {
-        channel.postMessage({ type: "playing", part: partId });
-      } catch (e) {
-      }
-    }
   }
 
   card.addEventListener("contextmenu", function (e) {
@@ -379,18 +390,7 @@
   });
 
   playBtn.addEventListener("click", function () {
-    if (inProgress) {
-      if (audio.paused) {
-        broadcastPlaying();
-        audio.play().then(function () {
-          updateUI();
-        }).catch(function () {
-          statusMsg.textContent = "Could not resume audio. Click again.";
-        });
-      } else {
-        audio.pause();
-        updateUI();
-      }
+    if (inProgress || otherPartBusy) {
       return;
     }
 
@@ -408,20 +408,19 @@
     programmaticReset = true;
     audio.currentTime = 0;
     programmaticReset = false;
-    broadcastPlaying();
+    broadcastBusy(true);
     updateUI();
 
     audio.play().then(function () {
       updateUI();
     }).catch(function () {
+      inProgress = false;
+      broadcastBusy(false);
       if (audio.readyState === 0 && audio.currentTime === 0) {
-        inProgress = false;
         writePlaysUsed(previousUsed);
-        updateUI();
-        statusMsg.textContent = "Audio failed to start. Check your connection and try again.";
-      } else {
-        statusMsg.textContent = "Playback blocked. Click Resume to continue.";
       }
+      updateUI();
+      statusMsg.textContent = "Audio failed to start. Check your connection and try again.";
     });
   });
 
@@ -443,17 +442,28 @@
     }
   });
   audio.addEventListener("play", updateUI);
-  audio.addEventListener("pause", updateUI);
   audio.addEventListener("ended", function () {
     inProgress = false;
     lastSafeTime = 0;
     programmaticReset = true;
     audio.currentTime = 0;
     programmaticReset = false;
+    broadcastBusy(false);
     updateUI();
   });
   audio.addEventListener("error", function () {
+    if (inProgress) {
+      inProgress = false;
+      broadcastBusy(false);
+    }
+    updateUI();
     statusMsg.textContent = "Error loading audio track. Please refresh the page.";
+  });
+
+  window.addEventListener("pagehide", function () {
+    if (inProgress) {
+      broadcastBusy(false);
+    }
   });
 
   window.addEventListener("storage", function (e) {
@@ -461,11 +471,7 @@
       var val = parseInt(e.newValue, 10);
       if (!isNaN(val) && val >= 0) {
         memPlays = Math.max(memPlays, val);
-        if (memPlays >= MAX_PLAYS && !inProgress) {
-          updateUI();
-        } else {
-          updateUI();
-        }
+        updateUI();
       }
     }
   });
@@ -476,8 +482,8 @@
       if (!msg || typeof msg !== "object") {
         return;
       }
-      if (msg.type === "playing" && msg.part !== partId && inProgress && !audio.paused) {
-        audio.pause();
+      if (msg.type === "busy" && msg.part !== partId) {
+        otherPartBusy = Boolean(msg.busy);
         updateUI();
       } else if (msg.type === "plays" && msg.part === partId) {
         var val = parseInt(msg.used, 10);

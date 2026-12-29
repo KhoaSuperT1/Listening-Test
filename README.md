@@ -3,7 +3,7 @@
 Non-commercial educational static web player supporting a 4-part, 40-question IELTS-style Listening Practice Test built for CanvasLite (`New Quizzes`).
 
 ## Contents
-- `player.html` — Self-contained HTML5/JS audio player limiting each recording to **3 listens** (`localStorage` + `BroadcastChannel` sync, no rewind/scrubbing, no download button).
+- `player.html` — Self-contained HTML5/JS audio player limiting each recording to **3 listens** (`localStorage` + `BroadcastChannel` sync; no pause/resume, no rewind/seeking, no download button; paired with 1-attempt exam settings).
 - `index.html` — Teacher preview page displaying all four recordings.
 - `audio/part1.mp3`–`part4.mp3` — Four synthesized English listening recordings (~10.46 MB total, 96 kbps mono, generated with Microsoft Edge Neural TTS).
 
