@@ -224,7 +224,7 @@
       <div class="progress-fill" id="progressFill"></div>
     </div>
     <div class="footer">
-      <span class="status-msg" id="statusMsg">No pause, rewind, or seeking. Each listen plays straight through.</span>
+      <span class="status-msg" id="statusMsg">No pause, rewind, or seeking. Resets automatically on each new exam attempt.</span>
       <span id="listenIndicator">Ready</span>
     </div>
     <audio id="audioEl" preload="metadata"></audio>
@@ -245,7 +245,6 @@
   var rawPart = params.get("part") || "1";
   var partId = Object.prototype.hasOwnProperty.call(PARTS, rawPart) ? rawPart : "1";
   var partInfo = PARTS[partId];
-  var storageKey = "ielts_lt_2026_v1_part_" + partId + "_plays";
 
   var card = document.getElementById("playerCard");
   var eyebrow = document.getElementById("partEyebrow");
@@ -264,7 +263,7 @@
   audio.src = partInfo.file;
   audio.volume = Number(volSlider.value);
 
-  var memPlays = 0;
+  var playsUsed = 0;
   var inProgress = false;
   var otherPartBusy = false;
   var lastSafeTime = 0;
@@ -277,33 +276,6 @@
     }
   } catch (e) {
     channel = null;
-  }
-
-  function readPlaysUsed() {
-    try {
-      var val = window.localStorage.getItem(storageKey);
-      var parsed = parseInt(val, 10);
-      if (!isNaN(parsed) && parsed >= 0) {
-        memPlays = Math.max(memPlays, parsed);
-      }
-    } catch (e) {
-    }
-    return Math.min(memPlays, MAX_PLAYS);
-  }
-
-  function writePlaysUsed(count) {
-    var safeCount = Math.max(0, Math.min(count, MAX_PLAYS));
-    memPlays = safeCount;
-    try {
-      window.localStorage.setItem(storageKey, String(safeCount));
-    } catch (e) {
-    }
-    if (channel) {
-      try {
-        channel.postMessage({ type: "plays", part: partId, used: safeCount });
-      } catch (e) {
-      }
-    }
   }
 
   function broadcastBusy(isBusy) {
@@ -334,7 +306,7 @@
   }
 
   function updateUI() {
-    var used = readPlaysUsed();
+    var used = Math.min(playsUsed, MAX_PLAYS);
     var remaining = Math.max(0, MAX_PLAYS - used);
     badge.classList.remove("warn", "locked");
     playBtn.classList.remove("playing", "waiting");
@@ -357,7 +329,7 @@
       playBtn.disabled = true;
       playBtn.textContent = "Locked — 3 / 3 Listens Used";
       listenIndicator.textContent = "Locked";
-      statusMsg.textContent = "All 3 listens for this recording have been used.";
+      statusMsg.textContent = "All 3 listens for this attempt have been used.";
     } else if (otherPartBusy) {
       if (remaining === 1) {
         badge.classList.add("warn");
@@ -376,7 +348,7 @@
       playBtn.disabled = false;
       playBtn.textContent = "Start Listen #" + (used + 1) + " (" + remaining + " left)";
       listenIndicator.textContent = used === 0 ? "Ready" : "Ended";
-      statusMsg.textContent = "No pause, rewind, or seeking. Each listen plays straight through.";
+      statusMsg.textContent = "No pause, rewind, or seeking. Resets automatically on each new exam attempt.";
     }
     updateTimeUI();
   }
@@ -394,15 +366,13 @@
       return;
     }
 
-    var used = readPlaysUsed();
-    if (used >= MAX_PLAYS) {
+    if (playsUsed >= MAX_PLAYS) {
       updateUI();
       return;
     }
 
-    var previousUsed = used;
-    var nextUsed = used + 1;
-    writePlaysUsed(nextUsed);
+    var previousUsed = playsUsed;
+    playsUsed = playsUsed + 1;
     inProgress = true;
     lastSafeTime = 0;
     programmaticReset = true;
@@ -417,7 +387,7 @@
       inProgress = false;
       broadcastBusy(false);
       if (audio.readyState === 0 && audio.currentTime === 0) {
-        writePlaysUsed(previousUsed);
+        playsUsed = previousUsed;
       }
       updateUI();
       statusMsg.textContent = "Audio failed to start. Check your connection and try again.";
@@ -466,16 +436,6 @@
     }
   });
 
-  window.addEventListener("storage", function (e) {
-    if (e.key === storageKey) {
-      var val = parseInt(e.newValue, 10);
-      if (!isNaN(val) && val >= 0) {
-        memPlays = Math.max(memPlays, val);
-        updateUI();
-      }
-    }
-  });
-
   if (channel) {
     channel.addEventListener("message", function (e) {
       var msg = e.data;
@@ -485,12 +445,6 @@
       if (msg.type === "busy" && msg.part !== partId) {
         otherPartBusy = Boolean(msg.busy);
         updateUI();
-      } else if (msg.type === "plays" && msg.part === partId) {
-        var val = parseInt(msg.used, 10);
-        if (!isNaN(val) && val > memPlays) {
-          memPlays = Math.min(val, MAX_PLAYS);
-          updateUI();
-        }
       }
     });
   }
