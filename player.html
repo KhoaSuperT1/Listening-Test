@@ -224,7 +224,7 @@
       <div class="progress-fill" id="progressFill"></div>
     </div>
     <div class="footer">
-      <span class="status-msg" id="statusMsg">No pause, rewind, or seeking. Resets automatically on each new exam attempt.</span>
+      <span class="status-msg" id="statusMsg">No pause, rewind, or seeking. Each listen plays straight through.</span>
       <span id="listenIndicator">Ready</span>
     </div>
     <audio id="audioEl" preload="metadata"></audio>
@@ -348,7 +348,7 @@
       playBtn.disabled = false;
       playBtn.textContent = "Start Listen #" + (used + 1) + " (" + remaining + " left)";
       listenIndicator.textContent = used === 0 ? "Ready" : "Ended";
-      statusMsg.textContent = "No pause, rewind, or seeking. Resets automatically on each new exam attempt.";
+      statusMsg.textContent = "No pause, rewind, or seeking. Each listen plays straight through.";
     }
     updateTimeUI();
   }
